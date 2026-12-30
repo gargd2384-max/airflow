@@ -817,6 +817,29 @@ class TestCliAddConnections:
             "alphanumeric characters, dashes, dots and underscores exclusively"
         )
 
+    def test_cli_connections_add_rejects_non_integer_port(self):
+        with pytest.raises(SystemExit):
+            self.parser.parse_args(
+                ["connections", "add", "new1", "--conn-type=postgres", "--conn-port=not-a-port"]
+            )
+
+    @pytest.mark.parametrize(
+        "extra_args",
+        [
+            ["--conn-type=postgres", "--conn-port=-1"],
+            ["--conn-type=postgres", "--conn-port=65536"],
+            ["--conn-type=postgres", "--conn-port=99999999"],
+            ["--conn-uri=postgres://host:65536/db"],
+            ['--conn-json={"conn_type": "postgres", "port": -1}'],
+            ['--conn-json={"conn_type": "postgres", "port": 65536}'],
+        ],
+    )
+    def test_cli_connections_add_rejects_invalid_port(self, extra_args):
+        with pytest.raises(SystemExit, match=r"(?i)Could not create connection\..*port"):
+            connection_command.connections_add(
+                self.parser.parse_args(["connections", "add", "new1", *extra_args])
+            )
+
 
 class TestCliDeleteConnections:
     parser = cli_parser.get_parser()
@@ -878,6 +901,18 @@ class TestCliImportConnections:
             ),
         ):
             connection_command.connections_import(self.parser.parse_args(["connections", "import", filepath]))
+
+    @pytest.mark.parametrize("port", [-1, 65536, "abc"])
+    def test_cli_connections_import_rejects_invalid_port(self, mocker, port):
+        mocker.patch(
+            "airflow.secrets.local_filesystem._parse_secret_file",
+            return_value={"new0": {"conn_type": "postgres", "host": "host", "port": port}},
+        )
+        mocker.patch("os.path.exists", return_value=True)
+        with pytest.raises(SystemExit, match=r"(?i)Could not import connections\..*port"):
+            connection_command.connections_import(
+                self.parser.parse_args(["connections", "import", "sample.json"])
+            )
 
     def test_cli_connections_import_should_load_connections(self, mocker):
         # Sample connections to import
