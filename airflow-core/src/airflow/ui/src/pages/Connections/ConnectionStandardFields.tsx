@@ -20,6 +20,7 @@ import { useState } from "react";
 
 import { Field, Stack, Textarea, Input, InputGroup } from "@chakra-ui/react";
 import { type Control, Controller } from "react-hook-form";
+import { useTranslation } from "react-i18next";
 
 import { PasswordToggle } from "src/components/PasswordToggle";
 
@@ -27,13 +28,29 @@ import type { StandardFieldSpec } from "src/queries/useConnectionTypeMeta";
 
 import type { ConnectionBody } from "./Connections";
 
+const PORT_MAX = 65_535;
+const PORT_MIN = 0;
+
 type StandardFieldsProps = {
   readonly control: Control<ConnectionBody, unknown>;
   readonly standardFields: StandardFieldSpec;
 };
 
+const isValidPort = (value: string) => {
+  if (value === "") {
+    return true;
+  }
+  if (!/^\d+$/u.test(value)) {
+    return false;
+  }
+  const port = Number(value);
+
+  return Number.isInteger(port) && port >= PORT_MIN && port <= PORT_MAX;
+};
+
 const StandardFields = ({ control, standardFields }: StandardFieldsProps) => {
   const [showPassword, setShowPassword] = useState(false);
+  const { t: translate } = useTranslation("admin");
 
   return (
     <Stack>
@@ -47,8 +64,8 @@ const StandardFields = ({ control, standardFields }: StandardFieldsProps) => {
             control={control}
             key={key}
             name={key as keyof ConnectionBody}
-            render={({ field }) => (
-              <Field.Root mt={3} orientation="horizontal">
+            render={({ field, fieldState }) => (
+              <Field.Root invalid={Boolean(fieldState.error)} mt={3} orientation="horizontal">
                 <Stack>
                   <Field.Label fontSize="md" style={{ flexBasis: "30%" }}>
                     {fields.title ?? key}
@@ -71,6 +88,8 @@ const StandardFields = ({ control, standardFields }: StandardFieldsProps) => {
                       <Input
                         {...field}
                         autoComplete={key === "password" ? "new-password" : undefined}
+                        max={key === "port" ? PORT_MAX : undefined}
+                        min={key === "port" ? PORT_MIN : undefined}
                         placeholder={fields.placeholder ?? ""}
                         type={
                           key === "password" && !showPassword
@@ -82,9 +101,21 @@ const StandardFields = ({ control, standardFields }: StandardFieldsProps) => {
                       />
                     </InputGroup>
                   )}
+                  {fieldState.error ? (
+                    <Field.ErrorText>{fieldState.error.message}</Field.ErrorText>
+                  ) : undefined}
                 </Stack>
               </Field.Root>
             )}
+            rules={
+              key === "port"
+                ? {
+                    validate: (value) =>
+                      isValidPort(value) ||
+                      translate("connections.form.invalidPort", { max: PORT_MAX, min: PORT_MIN }),
+                  }
+                : undefined
+            }
           />
         );
       })}

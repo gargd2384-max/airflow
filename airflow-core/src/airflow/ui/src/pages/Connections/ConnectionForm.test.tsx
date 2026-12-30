@@ -17,7 +17,7 @@
  * under the License.
  */
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "src/i18n/config";
@@ -53,7 +53,13 @@ const pydanticAiMeta: ConnectionMetaEntry = {
   },
   hook_class_name: "airflow.providers.common.ai.hooks.pydantic_ai.PydanticAIHook",
   hook_name: "Pydantic AI",
-  standard_fields: {},
+  standard_fields: {
+    port: {
+      hidden: false,
+      placeholder: "5432",
+      title: "Port",
+    },
+  },
 };
 
 const loadedMeta = {
@@ -111,5 +117,38 @@ describe("ConnectionForm", () => {
 
     expect(screen.getByRole("heading", { name: "Pydantic AI Fields" })).toBeInTheDocument();
     expect(document.querySelector<HTMLInputElement>("#element_model")).toHaveValue("openai:gpt-5");
+  });
+
+  it.each(["-1", "65536", "99999999", "1.5"])(
+    "shows a validation error and disables Save for invalid port %s",
+    async (invalidPort) => {
+      mockUseConnectionTypeMeta.mockReturnValue(loadedMeta);
+
+      render(renderForm(), { wrapper: Wrapper });
+
+      const portInput = screen.getByPlaceholderText("5432");
+
+      fireEvent.change(portInput, { target: { value: invalidPort } });
+      fireEvent.blur(portInput);
+
+      expect(await screen.findByText("Port must be an integer between 0 and 65535")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    },
+  );
+
+  it.each(["0", "5432", "65535"])("accepts valid port boundary %s", async (validPort) => {
+    mockUseConnectionTypeMeta.mockReturnValue(loadedMeta);
+
+    render(renderForm(), { wrapper: Wrapper });
+
+    const portInput = screen.getByPlaceholderText("5432");
+
+    fireEvent.change(portInput, { target: { value: validPort } });
+    fireEvent.blur(portInput);
+
+    await waitFor(() => {
+      expect(screen.queryByText("Port must be an integer between 0 and 65535")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    });
   });
 });
